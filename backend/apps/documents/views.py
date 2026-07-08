@@ -6,7 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from django.core.files.storage import FileSystemStorage
 
 from apps.documents.models import Document
-from apps.documents.rag_service import index_document_for_rag
+from apps.documents.tasks import index_document_task
 
 
 class DocumentUploadView(APIView):
@@ -64,25 +64,20 @@ class DocumentUploadView(APIView):
         elif clean_ext == 'pptx':
             file_type = 'pptx'
 
-        # 4. Save to Database
+        # 4. Save to Database (status is 'pending' before background tasks pick it up)
         doc = Document.objects.create(
             user=request.user,
             name=uploaded_file.name,
             file_url=file_url,
             file_type=file_type,
             file_size=uploaded_file.size,
-            status='processing'
+            status='pending'
         )
 
-        try:
-            # 5. Trigger RAG Indexation
-            full_path = fs.path(saved_name)
-            index_document_for_rag(doc.id, full_path)
-            doc.status = 'completed'
-        except Exception as e:
-            doc.status = 'failed'
-        
-        doc.save()
+        # 5. Trigger asynchronous RAG Indexation
+        full_path = fs.path(saved_name)
+        index_document_task.delay(str(doc.id), full_path)
+
 
         return Response({
             "id": doc.id,
