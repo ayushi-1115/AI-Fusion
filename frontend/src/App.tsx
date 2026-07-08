@@ -11,10 +11,11 @@ import KnowledgeAssistantTab from './components/KnowledgeAssistantTab';
 import BusinessIntelligenceTab from './components/BusinessIntelligenceTab';
 import MultiAgentSystemTab from './components/MultiAgentSystemTab';
 import AdminPanelTab from './components/AdminPanelTab';
+import PricingTab from './components/PricingTab';
 
 import { 
   LayoutDashboard, FileText, Scale, HeartPulse, BookOpen, Code, 
-  TrendingUp, Globe, Database, BarChart3, Users, Settings, Brain, Menu, X
+  TrendingUp, Globe, Database, BarChart3, Users, Settings, Brain, Menu, X, CreditCard
 } from 'lucide-react';
 
 function App() {
@@ -34,6 +35,7 @@ function App() {
     { id: 'bi', name: 'Business Intelligence', icon: <BarChart3 size={18} /> },
     { id: 'agents', name: 'Multi-Agent System', icon: <Brain size={18} /> },
     { id: 'admin', name: 'Admin Console', icon: <Users size={18} /> },
+    { id: 'pricing', name: 'Pricing & Billing', icon: <CreditCard size={18} /> },
   ];
 
   const renderTabContent = () => {
@@ -50,6 +52,7 @@ function App() {
       case 'bi': return <BusinessIntelligenceTab />;
       case 'agents': return <MultiAgentSystemTab />;
       case 'admin': return <AdminPanelTab />;
+      case 'pricing': return <PricingTab />;
       default: return <DashboardTab />;
     }
   };

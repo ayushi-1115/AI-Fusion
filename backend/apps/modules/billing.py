@@ -18,8 +18,8 @@ class StripeCheckoutView(APIView):
         """Create a Stripe checkout session for a subscription plan."""
         plan_type = request.data.get('plan_type', 'pro')  # pro or enterprise
         price_map = {
-            'pro': 'price_pro_subscription_id',
-            'enterprise': 'price_ent_subscription_id'
+            'pro': 'price_1TqtTQKHc1nzA3I7ZLr99hPa',
+            'enterprise': 'price_1TqtbpKHc1nzA3I7VzYjXJGY'
         }
         
         target_price = price_map.get(plan_type, price_map['pro'])
