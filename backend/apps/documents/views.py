@@ -46,10 +46,23 @@ class DocumentUploadView(APIView):
         if uploaded_file.size > 25 * 1024 * 1024:
             return Response({"error": "File size exceeds 25MB threshold limit"}, status=status.HTTP_400_BAD_REQUEST)
 
-        # 3. Store file locally (mocking Cloudinary storage integration)
-        fs = FileSystemStorage()
-        saved_name = fs.save(uploaded_file.name, uploaded_file)
-        file_url = fs.url(saved_name)
+        # 3. Store file (supports Cloudinary storage with local fallback)
+        import cloudinary.uploader
+        
+        try:
+            if settings.CLOUDINARY_STORAGE.get('CLOUD_NAME'):
+                upload_res = cloudinary.uploader.upload(uploaded_file, resource_type="raw")
+                file_url = upload_res.get('secure_url')
+                fs = FileSystemStorage()
+                saved_name = fs.save(uploaded_file.name, uploaded_file)
+            else:
+                fs = FileSystemStorage()
+                saved_name = fs.save(uploaded_file.name, uploaded_file)
+                file_url = fs.url(saved_name)
+        except Exception:
+            fs = FileSystemStorage()
+            saved_name = fs.save(uploaded_file.name, uploaded_file)
+            file_url = fs.url(saved_name)
 
         # Determine mapped file type
         file_type = 'pdf'
