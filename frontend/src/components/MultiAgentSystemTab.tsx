@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { Send, Cpu, Brain, Scale, ShieldAlert, HeartPulse, BookOpen, Code, RefreshCw } from 'lucide-react';
+import { Send, Cpu, Brain, Scale, HeartPulse, BookOpen, Code, RefreshCw } from 'lucide-react';
+import { postJson } from '../utils/api';
 
 const MultiAgentSystemTab: React.FC = () => {
   const [prompt, setPrompt] = useState('');
   const [routing, setRouting] = useState(false);
   const [selectedAgent, setSelectedAgent] = useState<string | null>(null);
   const [agentAnswer, setAgentAnswer] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const agents = [
     { id: 'hr', name: 'HR Agent', icon: <Brain size={18} />, color: 'bg-violet-500/10 text-violet-400 border-violet-500/20', desc: 'ATS parser, candidate evaluation, skill metrics.' },
@@ -16,43 +18,24 @@ const MultiAgentSystemTab: React.FC = () => {
     { id: 'coding', name: 'Coding Agent', icon: <Code size={18} />, color: 'bg-amber-500/10 text-amber-400 border-amber-500/20', desc: 'CCN checks, bug flag logs, test harness generators.' }
   ];
 
-  const handleRouteQuery = (e: React.FormEvent) => {
+  const handleRouteQuery = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!prompt.trim()) return;
 
     setRouting(true);
     setSelectedAgent(null);
     setAgentAnswer(null);
+    setError(null);
 
-    // Dynamic routing simulation
-    let routedTo = 'research';
-    let answer = 'Based on the context of Graph Networks, coordinates are clustered using attention metrics.';
-
-    const lowerPrompt = prompt.toLowerCase();
-    if (lowerPrompt.includes('resume') || lowerPrompt.includes('job') || lowerPrompt.includes('hr') || lowerPrompt.includes('hire')) {
-      routedTo = 'hr';
-      answer = 'ATS criteria requires 3+ years experience with cloud metrics. Candidate profile matches 82% of target threshold.';
-    } else if (lowerPrompt.includes('money') || lowerPrompt.includes('finance') || lowerPrompt.includes('risk') || lowerPrompt.includes('cost') || lowerPrompt.includes('expense')) {
-      routedTo = 'finance';
-      answer = 'Fraud classification risk index indicates 8% probability (Low). Assets segment points to Stable.';
-    } else if (lowerPrompt.includes('legal') || lowerPrompt.includes('contract') || lowerPrompt.includes('law') || lowerPrompt.includes('clause')) {
-      routedTo = 'legal';
-      answer = 'Section 4.1 contains standard Delaware jurisdiction choices. High risk highlighted in Section 8 (Limitation of Liability).';
-    } else if (lowerPrompt.includes('blood') || lowerPrompt.includes('medical') || lowerPrompt.includes('health') || lowerPrompt.includes('report')) {
-      routedTo = 'medical';
-      answer = 'Vitamin D deficiency (18 ng/mL) requires 2000 IU supplementations daily. Glucose values are within parameters.';
-    } else if (lowerPrompt.includes('code') || lowerPrompt.includes('python') || lowerPrompt.includes('sql') || lowerPrompt.includes('bug')) {
-      routedTo = 'coding';
-      answer = 'Refactoring line 8 to use parameterized bindings (? placeholder) completely mitigates injection risks.';
+    try {
+      const data = await postJson('/modules/route-query/', { query: prompt });
+      setSelectedAgent(data.routed_agent || 'research');
+      setAgentAnswer(data.response || 'No response returned.');
+    } catch (err: any) {
+      setError(err.message || 'Could not reach backend API.');
+    } finally {
+      setRouting(false);
     }
-
-    setTimeout(() => {
-      setSelectedAgent(routedTo);
-      setTimeout(() => {
-        setAgentAnswer(answer);
-        setRouting(false);
-      }, 1000);
-    }, 1800);
   };
 
   return (
@@ -74,6 +57,12 @@ const MultiAgentSystemTab: React.FC = () => {
             <Send size={12} /> Route Query
           </button>
         </form>
+
+        {error && (
+          <div className="max-w-3xl mx-auto mb-6 p-4 bg-rose-500/10 border border-rose-500/20 rounded-xl text-xs text-rose-300">
+            {error}
+          </div>
+        )}
 
         {/* Active router animation */}
         {routing && (
@@ -123,7 +112,7 @@ const MultiAgentSystemTab: React.FC = () => {
                 <p className="text-xs text-slate-400 leading-relaxed">{agent.desc}</p>
               </div>
               <div className="mt-4 flex items-center justify-between">
-                <span className="text-[10px] text-slate-500">LLM Mode: Gemini-1.5-Pro</span>
+                <span className="text-[10px] text-slate-500">LLM Mode: Gemini 2.5 Flash</span>
                 <span className={`text-[9px] font-bold px-2 py-0.5 rounded uppercase ${
                   selectedAgent === agent.id ? 'bg-violet-500/20 text-violet-300' : 'bg-white/5 text-slate-500'
                 }`}>

@@ -1,34 +1,37 @@
 import os
 import json
 import logging
-import google.generativeai as genai
+from google import genai
+from google.genai import types
 from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
-# Configure Google Generative AI
+# Configure Google Gemini SDK (google-genai)
 GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '')
+DEFAULT_GEMINI_MODEL = os.getenv('GEMINI_MODEL', 'gemini-2.5-flash')
+_client = None
+
 if GEMINI_API_KEY:
-    genai.configure(api_key=GEMINI_API_KEY)
+    _client = genai.Client(api_key=GEMINI_API_KEY)
     logger.info("Gemini API configured successfully.")
 else:
     logger.warning("GEMINI_API_KEY not found in environment. Running in high-fidelity mock fallback mode.")
 
 
-def get_gemini_response(prompt: str, model_name: str = 'gemini-1.5-flash', json_mode: bool = False) -> str:
+def get_gemini_response(prompt: str, model_name: str = None, json_mode: bool = False) -> str:
     """Helper to communicate with Gemini API, fallback to mock data if key is missing."""
-    if not GEMINI_API_KEY:
-        # Simulate delay and return empty or standard response to be handled by caller
+    if not _client:
         return ""
 
     try:
-        model = genai.GenerativeModel(model_name)
-        generation_config = {}
-        if json_mode:
-            generation_config = {"response_mime_type": "application/json"}
-            
-        response = model.generate_content(prompt, generation_config=generation_config)
-        return response.text
+        config = types.GenerateContentConfig(response_mime_type="application/json") if json_mode else None
+        response = _client.models.generate_content(
+            model=model_name or DEFAULT_GEMINI_MODEL,
+            contents=prompt,
+            config=config,
+        )
+        return response.text or ""
     except Exception as e:
         logger.error(f"Error calling Gemini API: {str(e)}")
         return ""
@@ -212,4 +215,39 @@ def review_code_with_ai(code_text: str) -> dict:
         "security": [],
         "refactored": code_text,
         "unitTest": "# All checks passed. Boilerplate tests generated successfully."
+    }
+
+
+def analyze_fake_news_with_ai(article_text: str) -> dict:
+    """Evaluate a news article or claim for credibility, bias, and misinformation markers."""
+    prompt = f"""
+    You are an expert Fact-Checker and Media Literacy Analyst. Evaluate this text:
+    ---
+    {article_text}
+    ---
+    Return a JSON object containing:
+    1. "classification": short verdict string (e.g., "Likely Credible", "Needs Verification / Mixed Signals", or "Highly Suspicious / Fake News").
+    2. "confidence": integer from 0 to 100.
+    3. "explanation": concise reasoning explaining why the claim seems credible, uncertain, or suspicious.
+    4. "factors": list of 3 objects with keys "name", "status" (e.g., "High", "Missing", "Low", "Verified", "Contradictory"), and "description".
+    """
+
+    response_text = get_gemini_response(prompt, json_mode=True)
+    if response_text:
+        try:
+            data = json.loads(response_text)
+            if isinstance(data, dict) and "classification" in data:
+                return data
+        except json.JSONDecodeError:
+            pass
+
+    return {
+        "classification": "Needs Verification / Mixed Signals",
+        "confidence": 65,
+        "explanation": "Fallback response: unable to reach Gemini API. Please verify citations, institution names, and primary sources independently.",
+        "factors": [
+            {"name": "Source Attribution", "status": "Missing", "description": "No live verification completed."},
+            {"name": "Sensationalism Check", "status": "Low", "description": "Review phrasing for absolute or exaggerated claims."},
+            {"name": "Independent Corroboration", "status": "Missing", "description": "Cross-check against established publications."},
+        ],
     }

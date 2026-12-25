@@ -1,33 +1,59 @@
 import React, { useState } from 'react';
-import { Upload, HeartPulse, Sparkles, RefreshCw, FileText, AlertCircle } from 'lucide-react';
+import { HeartPulse, Sparkles, RefreshCw, FileText, AlertCircle } from 'lucide-react';
+import { postForm, postJson } from '../utils/api';
 
 const MedicalAnalyzerTab: React.FC = () => {
   const [file, setFile] = useState<File | null>(null);
+  const [medicalText, setMedicalText] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
   const [results, setResults] = useState<any | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       setFile(e.target.files[0]);
+      setError(null);
     }
   };
 
-  const startAnalysis = () => {
+  const startAnalysis = async () => {
+    if (!file && !medicalText.trim()) return;
     setAnalyzing(true);
-    setTimeout(() => {
+    setError(null);
+    setResults(null);
+    try {
+      let data: any;
+      if (file) {
+        const fd = new FormData();
+        fd.append('file', file);
+        data = await postForm('/modules/medical-analyzer/', fd);
+      } else {
+        data = await postJson('/modules/medical-analyzer/', { medical_text: medicalText });
+      }
+      const rawParams = data.bloodParameters || data.parameters || {};
+      const parameters = Array.isArray(rawParams)
+        ? rawParams
+        : Object.entries(rawParams).map(([name, info]: [string, any]) => ({
+            name,
+            value: info?.value ?? String(info ?? ''),
+            reference: info?.reference ?? '—',
+            status: info?.status ?? 'Normal',
+          }));
+      const insights = Array.isArray(data.healthInsights)
+        ? data.healthInsights.join(' ')
+        : data.explanation || '';
+
       setResults({
-        summary: 'Your report indicates mild vitamin deficiency and cholesterol levels slightly above the recommended range. Overall white and red blood cell counts are healthy, pointing to sound immunity and oxygen transportation.',
-        parameters: [
-          { name: 'Fast Blood Glucose', value: '92 mg/dL', reference: '70 - 99 mg/dL', status: 'Normal' },
-          { name: 'Total Cholesterol', value: '215 mg/dL', reference: '< 200 mg/dL', status: 'High' },
-          { name: 'Vitamin D (25-OH)', value: '18 ng/mL', reference: '30 - 100 ng/mL', status: 'Low Deficient' },
-          { name: 'Hemoglobin', value: '14.2 g/dL', reference: '13.8 - 17.2 g/dL', status: 'Normal' }
-        ],
-        explanation: 'The Vitamin D concentration of 18 ng/mL indicates insufficiency. It is essential for bone density and immune functions. The total cholesterol value of 215 mg/dL suggests monitoring dietary fat intake and engaging in regular exercise.',
-        prescription: 'Take Vitamin D3 supplements (e.g., 2000 IU daily) for 8 weeks and schedule a follow-up test. Reduce saturated fat consumption and incorporate 30 minutes of cardiovascular exercises daily.'
+        summary: data.medicalSummary || data.summary || '',
+        parameters,
+        explanation: insights,
+        prescription: data.prescriptionExplanation || data.prescription || '',
       });
+    } catch (err: any) {
+      setError(err.message || 'Could not reach backend API.');
+    } finally {
       setAnalyzing(false);
-    }, 2500);
+    }
   };
 
   return (
@@ -44,24 +70,38 @@ const MedicalAnalyzerTab: React.FC = () => {
           </div>
         </div>
 
+        {error && (
+          <div className="p-4 bg-rose-500/10 border border-rose-500/20 rounded-xl text-xs text-rose-300 mb-4">
+            {error}
+          </div>
+        )}
+
         {!results && !analyzing && (
-          <div className="border border-dashed border-white/10 rounded-2xl p-12 text-center hover:border-violet-500/30 transition duration-300">
-            <input type="file" id="medical-upload" className="hidden" accept=".pdf,.docx,.jpg,.png" onChange={handleFileChange} />
-            <label htmlFor="medical-upload" className="cursor-pointer flex flex-col items-center gap-4">
-              <div className="p-4 bg-violet-500/10 text-violet-400 rounded-full">
-                <HeartPulse size={32} />
-              </div>
-              <div>
-                <p className="text-slate-200 font-semibold text-lg">
-                  {file ? file.name : "Drag & drop lab report here or click to browse"}
-                </p>
-                <p className="text-slate-400 text-xs mt-1">Supports PDF, DOCX, JPG, PNG (Max 10MB)</p>
-              </div>
-            </label>
-            {file && (
-              <button 
-                onClick={startAnalysis} 
-                className="mt-6 px-6 py-2.5 bg-violet-600 hover:bg-violet-700 text-white font-medium rounded-xl flex items-center gap-2 mx-auto transition cursor-pointer"
+          <div className="space-y-4">
+            <div className="border border-dashed border-white/10 rounded-2xl p-10 text-center hover:border-violet-500/30 transition duration-300">
+              <input type="file" id="medical-upload" className="hidden" accept=".pdf,.docx,.txt" onChange={handleFileChange} />
+              <label htmlFor="medical-upload" className="cursor-pointer flex flex-col items-center gap-4">
+                <div className="p-4 bg-violet-500/10 text-violet-400 rounded-full">
+                  <HeartPulse size={32} />
+                </div>
+                <div>
+                  <p className="text-slate-200 font-semibold text-lg">
+                    {file ? file.name : "Drag & drop lab report here or click to browse"}
+                  </p>
+                  <p className="text-slate-400 text-xs mt-1">Supports PDF, DOCX, TXT (or paste lab report text below)</p>
+                </div>
+              </label>
+            </div>
+            <textarea
+              value={medicalText}
+              onChange={(e) => setMedicalText(e.target.value)}
+              placeholder="Or paste lab parameters here (e.g. Hemoglobin: 13.5 g/dL, Vitamin D: 22 ng/mL)..."
+              className="w-full h-28 bg-slate-950/70 border border-white/10 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-violet-500/50 resize-none"
+            />
+            {(file || medicalText.trim()) && (
+              <button
+                onClick={startAnalysis}
+                className="px-6 py-2.5 bg-violet-600 hover:bg-violet-700 text-white font-medium rounded-xl flex items-center gap-2 mx-auto transition cursor-pointer"
               >
                 <Sparkles size={16} /> Analyze Lab Report
               </button>

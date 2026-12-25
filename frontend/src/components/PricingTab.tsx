@@ -82,7 +82,8 @@ export default function PricingTab() {
 
     try {
       const token = localStorage.getItem('access_token');
-      const res = await fetch('http://127.0.0.1:8000/api/v1/modules/billing/checkout/', {
+      const apiBase = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api/v1').replace(/\/$/, '');
+      const res = await fetch(`${apiBase}/modules/billing/checkout/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

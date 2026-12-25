@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
-import { Upload, Sparkles, BookOpen, Quote, RefreshCw, ChevronLeft, ChevronRight, Copy, Check } from 'lucide-react';
+import { Sparkles, BookOpen, Quote, RefreshCw, ChevronLeft, ChevronRight, Copy, Check } from 'lucide-react';
+import { postForm, postJson } from '../utils/api';
 
 const ResearchAssistantTab: React.FC = () => {
   const [file, setFile] = useState<File | null>(null);
+  const [paperText, setPaperText] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
   const [results, setResults] = useState<any | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [cardIndex, setCardIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [copiedStyle, setCopiedStyle] = useState<string | null>(null);
@@ -12,28 +15,39 @@ const ResearchAssistantTab: React.FC = () => {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       setFile(e.target.files[0]);
+      setError(null);
     }
   };
 
-  const startAnalysis = () => {
+  const startAnalysis = async () => {
+    if (!file && !paperText.trim()) return;
     setAnalyzing(true);
-    setTimeout(() => {
+    setError(null);
+    setResults(null);
+    setCardIndex(0);
+    setFlipped(false);
+    try {
+      let data: any;
+      if (file) {
+        const fd = new FormData();
+        fd.append('file', file);
+        data = await postForm('/modules/research-assistant/', fd);
+      } else {
+        data = await postJson('/modules/research-assistant/', { paper_text: paperText });
+      }
       setResults({
-        summary: 'This paper proposes a novel framework for decentralized multi-agent reinforcement learning. By leveraging attention-based communication channels, agents dynamically select which peers to share observation embeddings with, reducing communication overhead by 45% while achieving 92% of the performance of fully connected networks.',
-        keywords: ['Multi-Agent Systems', 'Deep Reinforcement Learning', 'Graph Attention Networks', 'Decentralized Coordination', 'Resource Allocation'],
-        citations: {
-          apa: 'Author, A. & Peer, B. (2026). Attention-Based Communication in Decentralized Multi-Agent Learning. Journal of AI Research, 45(2), 112-128.',
-          mla: 'Author, Alice, and Bob Peer. "Attention-Based Communication in Decentralized Multi-Agent Learning." Journal of AI Research, vol. 45, no. 2, 2026, pp. 112-128.',
-          harvard: 'AUTHOR, A. and PEER, B., 2026. Attention-Based Communication in Decentralized Multi-Agent Learning. Journal of AI Research, 45(2), pp. 112-128.'
-        },
-        flashcards: [
-          { question: 'What is the primary contribution of the paper?', answer: 'An attention-based selective communication framework that reduces communication overhead by 45% while maintaining performance.' },
-          { question: 'What neural network structure is used for agent communication?', answer: 'Graph Attention Networks (GATs) are used to dynamically compute attention weights between adjacent agents.' },
-          { question: 'How is the coordination model evaluated?', answer: 'Using simulated multi-agent cooperative search tasks and StarCraft Multi-Agent Challenge (SMAC) micro-management environments.' }
-        ]
+        summary: data.summary || '',
+        keywords: Array.isArray(data.keywords) ? data.keywords : [],
+        citations: data.citations || {},
+        flashcards: Array.isArray(data.flashcards) && data.flashcards.length > 0
+          ? data.flashcards
+          : [{ question: 'No flashcards returned', answer: 'Try providing more detailed paper text.' }],
       });
+    } catch (err: any) {
+      setError(err.message || 'Could not reach backend API.');
+    } finally {
       setAnalyzing(false);
-    }, 2500);
+    }
   };
 
   const copyCitation = (text: string, style: string) => {
@@ -48,24 +62,38 @@ const ResearchAssistantTab: React.FC = () => {
         <h3 className="text-xl font-bold font-display text-slate-100 mb-2">AI Research Assistant</h3>
         <p className="text-slate-400 text-sm mb-6">Upload academic research publications to synthesize content, generate flashcards, copy citation formats, and query details.</p>
 
+        {error && (
+          <div className="p-4 bg-rose-500/10 border border-rose-500/20 rounded-xl text-xs text-rose-300 mb-4">
+            {error}
+          </div>
+        )}
+
         {!results && !analyzing && (
-          <div className="border border-dashed border-white/10 rounded-2xl p-12 text-center hover:border-violet-500/30 transition duration-300">
-            <input type="file" id="research-upload" className="hidden" accept=".pdf" onChange={handleFileChange} />
-            <label htmlFor="research-upload" className="cursor-pointer flex flex-col items-center gap-4">
-              <div className="p-4 bg-violet-500/10 text-violet-400 rounded-full">
-                <BookOpen size={32} />
-              </div>
-              <div>
-                <p className="text-slate-200 font-semibold text-lg">
-                  {file ? file.name : "Drag & drop research paper here or click to browse"}
-                </p>
-                <p className="text-slate-400 text-xs mt-1">Supports PDF (Max 25MB)</p>
-              </div>
-            </label>
-            {file && (
-              <button 
-                onClick={startAnalysis} 
-                className="mt-6 px-6 py-2.5 bg-violet-600 hover:bg-violet-700 text-white font-medium rounded-xl flex items-center gap-2 mx-auto transition cursor-pointer"
+          <div className="space-y-4">
+            <div className="border border-dashed border-white/10 rounded-2xl p-10 text-center hover:border-violet-500/30 transition duration-300">
+              <input type="file" id="research-upload" className="hidden" accept=".pdf,.docx,.txt" onChange={handleFileChange} />
+              <label htmlFor="research-upload" className="cursor-pointer flex flex-col items-center gap-4">
+                <div className="p-4 bg-violet-500/10 text-violet-400 rounded-full">
+                  <BookOpen size={32} />
+                </div>
+                <div>
+                  <p className="text-slate-200 font-semibold text-lg">
+                    {file ? file.name : "Drag & drop research paper here or click to browse"}
+                  </p>
+                  <p className="text-slate-400 text-xs mt-1">Supports PDF, DOCX, TXT (or paste abstract/text below)</p>
+                </div>
+              </label>
+            </div>
+            <textarea
+              value={paperText}
+              onChange={(e) => setPaperText(e.target.value)}
+              placeholder="Or paste paper abstract or text here..."
+              className="w-full h-28 bg-slate-950/70 border border-white/10 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-violet-500/50 resize-none"
+            />
+            {(file || paperText.trim()) && (
+              <button
+                onClick={startAnalysis}
+                className="px-6 py-2.5 bg-violet-600 hover:bg-violet-700 text-white font-medium rounded-xl flex items-center gap-2 mx-auto transition cursor-pointer"
               >
                 <Sparkles size={16} /> Process Publication
               </button>

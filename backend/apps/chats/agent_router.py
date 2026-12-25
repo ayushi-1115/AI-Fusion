@@ -30,19 +30,19 @@ def route_user_query(query: str) -> dict:
         if cleaned_res in ['hr', 'finance', 'legal', 'medical', 'coding', 'research']:
             routed_agent = cleaned_res
 
-    # Keyword backup matcher
+    # Keyword backup matcher (check domain-specific keywords before generic "risk")
     else:
         lower_query = query.lower()
-        if any(w in lower_query for w in ['resume', 'hire', 'candidate', 'ats', 'job', 'hr']):
-            routed_agent = 'hr'
-        elif any(w in lower_query for w in ['budget', 'fraud', 'credit', 'risk', 'finance', 'expense']):
-            routed_agent = 'finance'
-        elif any(w in lower_query for w in ['contract', 'nda', 'liability', 'legal', 'law', 'clause']):
+        if any(w in lower_query for w in ['contract', 'nda', 'liability', 'legal', 'law', 'clause', 'agreement']):
             routed_agent = 'legal'
-        elif any(w in lower_query for w in ['blood', 'medical', 'pathology', 'clinical', 'health', 'disease']):
+        elif any(w in lower_query for w in ['resume', 'hire', 'candidate', 'ats', 'job', 'hr', 'interview']):
+            routed_agent = 'hr'
+        elif any(w in lower_query for w in ['blood', 'medical', 'pathology', 'clinical', 'health', 'disease', 'vitamin']):
             routed_agent = 'medical'
-        elif any(w in lower_query for w in ['code', 'python', 'javascript', 'bug', 'class', 'test', 'compile']):
+        elif any(w in lower_query for w in ['code', 'python', 'javascript', 'bug', 'class', 'test', 'compile', 'sql', 'injection']):
             routed_agent = 'coding'
+        elif any(w in lower_query for w in ['budget', 'fraud', 'credit', 'finance', 'expense', 'risk']):
+            routed_agent = 'finance'
 
     # Now generate response based on the targeted agent prompt
     agent_prompts = {

@@ -1,56 +1,66 @@
 import React, { useState } from 'react';
-import { Upload, Scale, ShieldAlert, Sparkles, Send, RefreshCw, FileText } from 'lucide-react';
+import { Scale, ShieldAlert, Sparkles, Send, RefreshCw, FileText } from 'lucide-react';
+import { postForm, postJson } from '../utils/api';
 
 const LegalAnalyzerTab: React.FC = () => {
   const [file, setFile] = useState<File | null>(null);
+  const [contractText, setContractText] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
   const [results, setResults] = useState<any | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [chatInput, setChatInput] = useState('');
   const [chatHistory, setChatHistory] = useState<any[]>([
-    { sender: 'assistant', message: 'Hello! I have completed analyzing your contract. Ask me any questions about specific clauses, liability limitations, or risks.' }
+    { sender: 'assistant', message: 'Hello! Once your contract is analyzed, ask me any questions about clauses, liability limitations, or risks.' }
   ]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       setFile(e.target.files[0]);
+      setError(null);
     }
   };
 
-  const startAnalysis = () => {
+  const startAnalysis = async () => {
+    if (!file && !contractText.trim()) return;
     setAnalyzing(true);
-    setTimeout(() => {
+    setError(null);
+    setResults(null);
+    try {
+      let data: any;
+      if (file) {
+        const fd = new FormData();
+        fd.append('file', file);
+        data = await postForm('/modules/legal-analyzer/', fd);
+      } else {
+        data = await postJson('/modules/legal-analyzer/', { contract_text: contractText });
+      }
       setResults({
-        summary: 'This is a standard Software-as-a-Service (SaaS) Agreement. The provider is granting access to their cloud-based platform under subscription terms. Key areas of note include standard intellectual property protection and limited vendor liability limitations.',
-        clauses: [
-          { name: 'Intellectual Property Rights', type: 'IP Protection', status: 'Standard' },
-          { name: 'Limitation of Liability', type: 'Liability Limit', status: 'High Risk' },
-          { name: 'Termination for Convenience', type: 'Termination', status: 'Favorable to Provider' }
-        ],
-        risks: [
-          { severity: 'High', description: 'Limitation of liability is capped at 12 months fees paid. In case of a major data breach, this cap may not cover full damages.' },
-          { severity: 'Medium', description: 'Termination for convenience requires a 60-day written notice, which may restrict switching flexibility.' },
-          { severity: 'Low', description: 'Choice of law is set to Delaware. Standard for US contracts, but could require travel in case of disputes.' }
-        ]
+        summary: data.contractSummary || data.summary || '',
+        clauses: Array.isArray(data.clausesDetected ?? data.clauses) ? (data.clausesDetected ?? data.clauses) : [],
+        risks: Array.isArray(data.risksDetected ?? data.risks) ? (data.risksDetected ?? data.risks) : [],
       });
+    } catch (err: any) {
+      setError(err.message || 'Could not reach backend API.');
+    } finally {
       setAnalyzing(false);
-    }, 2500);
+    }
   };
 
-  const handleSendChat = (e: React.FormEvent) => {
+  const handleSendChat = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!chatInput.trim()) return;
 
-    const userMsg = { sender: 'user', message: chatInput };
-    setChatHistory(prev => [...prev, userMsg]);
+    const question = chatInput;
+    setChatHistory(prev => [...prev, { sender: 'user', message: question }]);
     setChatInput('');
 
-    setTimeout(() => {
-      let response = "According to Section 8.2 of the agreement, the limitation of liability does not apply to breaches of confidentiality or IP infringement.";
-      if (chatInput.toLowerCase().includes('termination')) {
-        response = "Yes, Section 11.3 outlines that either party may terminate this agreement if the other party material breaches and fails to cure within 30 days.";
-      }
-      setChatHistory(prev => [...prev, { sender: 'assistant', message: response }]);
-    }, 1200);
+    try {
+      const context = results?.summary ? `Contract context: ${results.summary}\nQuestion: ${question}` : question;
+      const data = await postJson('/modules/route-query/', { query: context });
+      setChatHistory(prev => [...prev, { sender: 'assistant', message: data.response || 'No response.' }]);
+    } catch (err: any) {
+      setChatHistory(prev => [...prev, { sender: 'assistant', message: `Error: ${err.message}` }]);
+    }
   };
 
   return (
@@ -59,24 +69,38 @@ const LegalAnalyzerTab: React.FC = () => {
         <h3 className="text-xl font-bold font-display text-slate-100 mb-2">AI Legal Document Analyzer</h3>
         <p className="text-slate-400 text-sm mb-6">Upload legal agreements (NDAs, SaaS contracts, employment letters) to summarize, detect risks, and chat with contents.</p>
 
+        {error && (
+          <div className="p-4 bg-rose-500/10 border border-rose-500/20 rounded-xl text-xs text-rose-300 mb-4">
+            {error}
+          </div>
+        )}
+
         {!results && !analyzing && (
-          <div className="border border-dashed border-white/10 rounded-2xl p-12 text-center hover:border-violet-500/30 transition duration-300">
-            <input type="file" id="legal-upload" className="hidden" accept=".pdf,.docx" onChange={handleFileChange} />
-            <label htmlFor="legal-upload" className="cursor-pointer flex flex-col items-center gap-4">
-              <div className="p-4 bg-violet-500/10 text-violet-400 rounded-full">
-                <Scale size={32} />
-              </div>
-              <div>
-                <p className="text-slate-200 font-semibold text-lg">
-                  {file ? file.name : "Drag & drop agreement here or click to browse"}
-                </p>
-                <p className="text-slate-400 text-xs mt-1">Supports PDF, DOCX (Max 15MB)</p>
-              </div>
-            </label>
-            {file && (
-              <button 
-                onClick={startAnalysis} 
-                className="mt-6 px-6 py-2.5 bg-violet-600 hover:bg-violet-700 text-white font-medium rounded-xl flex items-center gap-2 mx-auto transition cursor-pointer"
+          <div className="space-y-4">
+            <div className="border border-dashed border-white/10 rounded-2xl p-10 text-center hover:border-violet-500/30 transition duration-300">
+              <input type="file" id="legal-upload" className="hidden" accept=".pdf,.docx,.txt" onChange={handleFileChange} />
+              <label htmlFor="legal-upload" className="cursor-pointer flex flex-col items-center gap-4">
+                <div className="p-4 bg-violet-500/10 text-violet-400 rounded-full">
+                  <Scale size={32} />
+                </div>
+                <div>
+                  <p className="text-slate-200 font-semibold text-lg">
+                    {file ? file.name : "Drag & drop agreement here or click to browse"}
+                  </p>
+                  <p className="text-slate-400 text-xs mt-1">Supports PDF, DOCX, TXT (or paste contract text below)</p>
+                </div>
+              </label>
+            </div>
+            <textarea
+              value={contractText}
+              onChange={(e) => setContractText(e.target.value)}
+              placeholder="Or paste your NDA / contract text here..."
+              className="w-full h-32 bg-slate-950/70 border border-white/10 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-violet-500/50 resize-none"
+            />
+            {(file || contractText.trim()) && (
+              <button
+                onClick={startAnalysis}
+                className="px-6 py-2.5 bg-violet-600 hover:bg-violet-700 text-white font-medium rounded-xl flex items-center gap-2 mx-auto transition cursor-pointer"
               >
                 <Sparkles size={16} /> Analyze Agreement
               </button>

@@ -1,41 +1,56 @@
 import React, { useState } from 'react';
-import { Upload, FileText, CheckCircle, AlertTriangle, Sparkles, RefreshCw } from 'lucide-react';
+import { Upload, CheckCircle, AlertTriangle, Sparkles, RefreshCw } from 'lucide-react';
+import { postForm, postJson } from '../utils/api';
 
 const ResumeAnalyzerTab: React.FC = () => {
   const [file, setFile] = useState<File | null>(null);
+  const [resumeText, setResumeText] = useState('');
+  const [jobDescription, setJobDescription] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
   const [results, setResults] = useState<any | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       setFile(e.target.files[0]);
+      setError(null);
     }
   };
 
-  const startAnalysis = () => {
+  const startAnalysis = async () => {
+    if (!file && !resumeText.trim()) return;
     setAnalyzing(true);
-    setTimeout(() => {
+    setError(null);
+    setResults(null);
+    try {
+      let data: any;
+      if (file) {
+        const fd = new FormData();
+        fd.append('file', file);
+        if (jobDescription.trim()) fd.append('job_description', jobDescription.trim());
+        data = await postForm('/modules/resume-analyzer/', fd);
+      } else {
+        data = await postJson('/modules/resume-analyzer/', {
+          resume_text: resumeText,
+          job_description: jobDescription,
+        });
+      }
       setResults({
-        atsScore: 84,
-        parsedSkills: ['React', 'TypeScript', 'Node.js', 'Python', 'AWS', 'Docker', 'GraphQL', 'CI/CD'],
-        improvements: [
-          'Quantify achievements in your Senior Engineer role (e.g., "reduced latency by 30%").',
-          'Add a professional summary at the beginning targeting lead positions.',
-          'Include keywords like "System Architecture" and "Multi-threading" to match lead engineer JD.'
-        ],
+        atsScore: Number(data.atsScore ?? 75),
+        parsedSkills: Array.isArray(data.parsedSkills) ? data.parsedSkills : [],
+        improvements: Array.isArray(data.improvements) ? data.improvements : [],
         jobMatch: {
-          title: 'Senior Full Stack AI Developer',
-          percentage: 89,
+          title: jobDescription.trim() ? 'Target Role Alignment' : 'General Software / Tech Profile',
+          percentage: Number(data.jobMatchingPercentage ?? data.jobMatch?.percentage ?? data.atsScore ?? 70),
         },
-        skillGaps: ['LangChain', 'Vector Databases (Chroma/FAISS)', 'PyTorch'],
-        interviewQuestions: [
-          'How do you design a distributed RAG pipeline with high data ingestion throughput?',
-          'Explain how you would handle race conditions in Django background Celery tasks.',
-          'Describe a challenging memory leak issue you resolved in a React monorepo.'
-        ]
+        skillGaps: Array.isArray(data.skillGap ?? data.skillGaps) ? (data.skillGap ?? data.skillGaps) : [],
+        interviewQuestions: Array.isArray(data.interviewQuestions) ? data.interviewQuestions : [],
       });
+    } catch (err: any) {
+      setError(err.message || 'Could not reach backend API.');
+    } finally {
       setAnalyzing(false);
-    }, 2500);
+    }
   };
 
   return (
@@ -44,24 +59,46 @@ const ResumeAnalyzerTab: React.FC = () => {
         <h3 className="text-xl font-bold font-display text-slate-100 mb-2">AI Resume & ATS Analyzer</h3>
         <p className="text-slate-400 text-sm mb-6">Upload your resume to check ATS compatibility, match job specifications, and prepare for interviews.</p>
 
+        {error && (
+          <div className="p-4 bg-rose-500/10 border border-rose-500/20 rounded-xl text-xs text-rose-300 mb-4">
+            {error}
+          </div>
+        )}
+
         {!results && !analyzing && (
-          <div className="border border-dashed border-white/10 rounded-2xl p-12 text-center hover:border-violet-500/30 transition duration-300">
-            <input type="file" id="resume-upload" className="hidden" accept=".pdf,.docx" onChange={handleFileChange} />
-            <label htmlFor="resume-upload" className="cursor-pointer flex flex-col items-center gap-4">
-              <div className="p-4 bg-violet-500/10 text-violet-400 rounded-full">
-                <Upload size={32} />
-              </div>
-              <div>
-                <p className="text-slate-200 font-semibold text-lg">
-                  {file ? file.name : "Drag & drop resume here or click to browse"}
-                </p>
-                <p className="text-slate-400 text-xs mt-1">Supports PDF, DOCX (Max 10MB)</p>
-              </div>
-            </label>
-            {file && (
-              <button 
-                onClick={startAnalysis} 
-                className="mt-6 px-6 py-2.5 bg-violet-600 hover:bg-violet-700 text-white font-medium rounded-xl flex items-center gap-2 mx-auto transition cursor-pointer"
+          <div className="space-y-4">
+            <div className="border border-dashed border-white/10 rounded-2xl p-10 text-center hover:border-violet-500/30 transition duration-300">
+              <input type="file" id="resume-upload" className="hidden" accept=".pdf,.docx,.txt" onChange={handleFileChange} />
+              <label htmlFor="resume-upload" className="cursor-pointer flex flex-col items-center gap-4">
+                <div className="p-4 bg-violet-500/10 text-violet-400 rounded-full">
+                  <Upload size={32} />
+                </div>
+                <div>
+                  <p className="text-slate-200 font-semibold text-lg">
+                    {file ? file.name : "Drag & drop resume here or click to browse"}
+                  </p>
+                  <p className="text-slate-400 text-xs mt-1">Supports PDF, DOCX, TXT (or paste text below)</p>
+                </div>
+              </label>
+            </div>
+
+            <textarea
+              value={resumeText}
+              onChange={(e) => setResumeText(e.target.value)}
+              placeholder="Or paste your resume text here..."
+              className="w-full h-28 bg-slate-950/70 border border-white/10 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-violet-500/50 resize-none"
+            />
+            <textarea
+              value={jobDescription}
+              onChange={(e) => setJobDescription(e.target.value)}
+              placeholder="Optional: Paste target Job Description for alignment matching..."
+              className="w-full h-20 bg-slate-950/70 border border-white/10 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-violet-500/50 resize-none"
+            />
+
+            {(file || resumeText.trim()) && (
+              <button
+                onClick={startAnalysis}
+                className="px-6 py-2.5 bg-violet-600 hover:bg-violet-700 text-white font-medium rounded-xl flex items-center gap-2 mx-auto transition cursor-pointer"
               >
                 <Sparkles size={16} /> Analyze Resume
               </button>

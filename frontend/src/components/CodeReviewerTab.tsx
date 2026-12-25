@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Sparkles, Code, Bug, ShieldAlert, FileText, CheckCircle, RefreshCw } from 'lucide-react';
+import { Sparkles, Code, Bug, ShieldAlert, RefreshCw } from 'lucide-react';
+import { postJson } from '../utils/api';
 
 const CodeReviewerTab: React.FC = () => {
   const [codeInput, setCodeInput] = useState(`import sqlite3
@@ -16,53 +17,27 @@ def get_user_details(user_id):
   
   const [analyzing, setAnalyzing] = useState(false);
   const [results, setResults] = useState<any | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const startAnalysis = () => {
+  const startAnalysis = async () => {
+    if (!codeInput.trim()) return;
     setAnalyzing(true);
-    setTimeout(() => {
+    setError(null);
+    setResults(null);
+    try {
+      const data = await postJson('/modules/code-reviewer/', { code_text: codeInput });
       setResults({
-        complexity: {
-          cyclomatic: 3,
-          rating: 'Good',
-          explanation: 'Low complexity. Standard database connection function.'
-        },
-        bugs: [
-          { line: 5, severity: 'Medium', message: 'Connection is not closed if an exception is raised in fetchone(). Use context managers (with statement).' }
-        ],
-        security: [
-          { line: 8, severity: 'High', message: 'SQL Injection vulnerability detected. Concatenating user_id parameters directly into raw SQL. Use parameterized queries.' }
-        ],
-        refactored: `import sqlite3
-
-def get_user_details(user_id):
-    # Fixed: Use context managers for automatic connections & cursor closures
-    with sqlite3.connect('users.db') as conn:
-        cursor = conn.cursor()
-        
-        # Fixed: Use parameterized queries to eliminate SQL Injection risks
-        query = "SELECT * FROM profiles WHERE id = ?"
-        cursor.execute(query, (user_id,))
-        
-        return cursor.fetchone()`,
-        unitTest: `import unittest
-from unittest.mock import MagicMock, patch
-from main import get_user_details
-
-class TestGetUserDetails(unittest.TestCase):
-    @patch('sqlite3.connect')
-    def test_get_user_details_returns_row(self, mock_connect):
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_cursor.fetchone.returnVar = ('Alice', 'Developer')
-        mock_conn.cursor.return_value = mock_cursor
-        mock_connect.return_value = mock_conn
-
-        result = get_user_details('uuid-123')
-        self.assertIsNotNone(result)
-        mock_cursor.execute.assert_called_with("SELECT * FROM profiles WHERE id = ?", ('uuid-123',))`
+        complexity: data.complexity || { cyclomatic: 1, rating: 'Good' },
+        bugs: Array.isArray(data.bugs) ? data.bugs : [],
+        security: Array.isArray(data.security) ? data.security : [],
+        refactored: data.refactored || codeInput,
+        unitTest: data.unitTest || '# No tests generated.',
       });
+    } catch (err: any) {
+      setError(err.message || 'Could not reach backend API.');
+    } finally {
       setAnalyzing(false);
-    }, 2000);
+    }
   };
 
   return (
@@ -92,6 +67,11 @@ class TestGetUserDetails(unittest.TestCase):
 
           {/* Results Output */}
           <div className="min-h-[400px]">
+            {error && (
+              <div className="p-4 bg-rose-500/10 border border-rose-500/20 rounded-xl text-xs text-rose-300 mb-4">
+                {error}
+              </div>
+            )}
             {analyzing && (
               <div className="h-full flex flex-col items-center justify-center space-y-4 py-20">
                 <RefreshCw size={40} className="animate-spin text-violet-400" />

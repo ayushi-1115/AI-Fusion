@@ -4,7 +4,9 @@ from apps.modules.views import (
     LegalAnalyzerView,
     MedicalAnalyzerView,
     ResearchAssistantView,
-    CodeReviewerView
+    CodeReviewerView,
+    FakeNewsDetectorView,
+    QuickAgentRouterView,
 )
 from apps.modules.billing import StripeCheckoutView
 
@@ -14,5 +16,7 @@ urlpatterns = [
     path('medical-analyzer/', MedicalAnalyzerView.as_view(), name='medical_analyzer'),
     path('research-assistant/', ResearchAssistantView.as_view(), name='research_assistant'),
     path('code-reviewer/', CodeReviewerView.as_view(), name='code_reviewer'),
+    path('fake-news/', FakeNewsDetectorView.as_view(), name='fake_news'),
+    path('route-query/', QuickAgentRouterView.as_view(), name='route_query'),
     path('billing/checkout/', StripeCheckoutView.as_view(), name='stripe_checkout'),
 ]

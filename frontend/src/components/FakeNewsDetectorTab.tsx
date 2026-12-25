@@ -1,26 +1,31 @@
 import React, { useState } from 'react';
 import { Sparkles, AlertTriangle, CheckCircle, RefreshCw, FileText, Globe } from 'lucide-react';
+import { postJson } from '../utils/api';
 
 const FakeNewsDetectorTab: React.FC = () => {
   const [article, setArticle] = useState(`BREAKING: Researchers discover that drinking three cups of coffee every morning completely eliminates any risks of viral infections, including influenza, according to a secret university report leaked online yesterday.`);
   const [analyzing, setAnalyzing] = useState(false);
   const [results, setResults] = useState<any | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const startAnalysis = () => {
+  const startAnalysis = async () => {
+    if (!article.trim()) return;
     setAnalyzing(true);
-    setTimeout(() => {
+    setError(null);
+    setResults(null);
+    try {
+      const data = await postJson('/modules/fake-news/', { article_text: article });
       setResults({
-        classification: 'Highly Suspicious / Fake News',
-        confidence: 94,
-        explanation: 'The statement claims 100% immunity ("completely eliminates any risks"), which is medically unproven and highly sensational. The text references a "secret university report leaked yesterday" without citing any specific institution, researcher names, or peer-reviewed publication links, standard indicators of misinformation.',
-        factors: [
-          { name: 'Sensationalism & Hyperbole', status: 'High', description: 'Uses absolute terms to claim miracle medical cures.' },
-          { name: 'Source Attribution', status: 'Missing', description: 'Mentions a "secret report" with no links or names.' },
-          { name: 'Scientific Consensus', status: 'Contradictory', description: 'No peer-reviewed medical data supports 100% coffee-based immunization.' }
-        ]
+        classification: data.classification || 'Needs Verification / Mixed Signals',
+        confidence: data.confidence ?? 60,
+        explanation: data.explanation || '',
+        factors: Array.isArray(data.factors) ? data.factors : [],
       });
+    } catch (err: any) {
+      setError(err.message || 'Could not reach backend API.');
+    } finally {
       setAnalyzing(false);
-    }, 2000);
+    }
   };
 
   return (
@@ -55,6 +60,12 @@ const FakeNewsDetectorTab: React.FC = () => {
                 <RefreshCw size={40} className="animate-spin text-violet-400" />
                 <p className="text-slate-200 font-medium text-sm">Evaluating syntax models and looking up statements...</p>
                 <p className="text-slate-500 text-xs">AI Agent (Research Agent) is checking fact databases...</p>
+              </div>
+            )}
+
+            {error && (
+              <div className="p-4 bg-rose-500/10 border border-rose-500/20 rounded-xl text-xs text-rose-300 mb-4">
+                {error}
               </div>
             )}
 
